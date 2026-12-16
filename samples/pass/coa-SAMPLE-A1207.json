@@ -1,0 +1,59 @@
+{
+  "sample": true,
+  "notice": "SAMPLE DATA for the Lot Gate demo. Fictional lab and product, not a real result.",
+  "lab": "Example Analytical Lab (fictional)",
+  "coaNumber": "SAMPLE-COA-0001",
+  "productCode": "SAMPLE-MAG-CHEW",
+  "lotNumber": "SAMPLE-A1207",
+  "issuedAt": "2026-12-10",
+  "results": [
+    {
+      "analyte": "Magnesium",
+      "value": 104,
+      "unit": "mg/serving"
+    },
+    {
+      "analyte": "Vitamin D3",
+      "value": 28.5,
+      "unit": "mcg/serving"
+    },
+    {
+      "analyte": "Total Aerobic Count",
+      "value": 850,
+      "unit": "CFU/g"
+    },
+    {
+      "analyte": "Yeast & Mold",
+      "value": "<10",
+      "unit": "CFU/g"
+    },
+    {
+      "analyte": "E. coli",
+      "value": "Negative"
+    },
+    {
+      "analyte": "Salmonella",
+      "value": "Negative"
+    },
+    {
+      "analyte": "Lead",
+      "value": 0.21,
+      "unit": "mcg/serving"
+    },
+    {
+      "analyte": "Cadmium",
+      "value": 0.8,
+      "unit": "mcg/serving"
+    },
+    {
+      "analyte": "Arsenic",
+      "value": 1.2,
+      "unit": "mcg/serving"
+    },
+    {
+      "analyte": "Mercury",
+      "value": "ND",
+      "unit": "mcg/serving"
+    }
+  ]
+}

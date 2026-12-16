@@ -1,0 +1,77 @@
+modules:
+  jira:issuePanel:
+    - key: lot-gate-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Lot Gate
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:workflowValidator:
+    - key: lot-gate-release-validator
+      name: Lot Gate release check
+      description: Blocks the transition (for example into Released) unless the production lot passes every Lot Gate check.
+      function: validateRelease
+  rovo:agent:
+    - key: lot-gate-agent
+      name: Lot Gate
+      description: Checks whether a supplement or food production lot tracked in Jira is ready to release (COA in spec, label claims, sign offs, lot and expiry) and explains any hold.
+      prompt: >
+        You are Lot Gate, a release gate for supplement and food production lots tracked as Jira issues.
+        When the user asks whether a lot can ship or be released, ask for the Jira issue key if it is missing,
+        then call the check-lot-release action once. Report the verdict, each failed check with its details,
+        whether the locked prediction held, and the proof hash exactly as the action returns them.
+        When asked what happened to a lot, call get-lot-audit. Never invent lab results, never record a sign off,
+        never tell the user a lot is safe or compliant beyond what the checks returned, and always say when the
+        results are sample data.
+      conversationStarters:
+        - Is lot LOT-1 ready to release?
+        - Why is LOT-1 on hold?
+        - Show the audit trail for LOT-1
+      actions:
+        - check-lot-release
+        - get-lot-audit
+  action:
+    - key: check-lot-release
+      name: Check lot release
+      function: checkLotAction
+      actionVerb: TRIGGER
+      description: Runs the Lot Gate release checks on a production lot (a Jira issue) and logs the RELEASE or HOLD verdict as a comment, an issue property and an audit entry.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the production lot, for example LOT-1.
+    - key: get-lot-audit
+      name: Get lot audit trail
+      function: getAuditAction
+      actionVerb: GET
+      description: Returns the most recent Lot Gate audit entries (checks, sign offs, lot record saves) for a production lot.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the production lot, for example LOT-1.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: checkLotAction
+      handler: index.checkLotAction
+    - key: getAuditAction
+      handler: index.getAuditAction
+    - key: validateRelease
+      handler: index.validateRelease
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/REPLACE-ME-forge-register-writes-this
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app

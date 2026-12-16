@@ -1,0 +1,20 @@
+{
+  "sample": true,
+  "notice": "SAMPLE DATA for the Lot Gate demo. Fictional lab and product, not a real result.",
+  "productCode": "SAMPLE-MAG-CHEW",
+  "lotNumber": "SAMPLE-A1207",
+  "expiryDate": "2028-11-30",
+  "servingSize": "1 chew",
+  "claims": [
+    {
+      "analyte": "Magnesium",
+      "amount": 120,
+      "unit": "mg/serving"
+    },
+    {
+      "analyte": "Vitamin D3",
+      "amount": 25,
+      "unit": "mcg/serving"
+    }
+  ]
+}
