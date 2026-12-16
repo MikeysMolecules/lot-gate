@@ -5,8 +5,8 @@ Prepared Wed Dec 16, 2026, about 4:30 PM ET. Draft only. Nothing was submitted, 
 Deadline: Tue Dec 22, 2026, 3:00 PM ET.
 
 Links
-* Install link (judges): [INSTALL LINK]
-* Repo: [REPO URL]
+* Install link (judges): https://github.com/MikeysMolecules/lot-gate/blob/master/JUDGES.md
+* Repo: https://github.com/MikeysMolecules/lot-gate
 * Demo video: [VIDEO URL]
 
 ---
@@ -91,8 +91,8 @@ The agent's prompt tells it to ask for the issue key if it is missing, call chec
 forge, jira, rovo, typescript, react, ui-kit, node.js, forge-kvs
 
 ### Try it out
-* Install Lot Gate on Jira: [INSTALL LINK]
-* Source code: [REPO URL]
+* Install Lot Gate on Jira: https://github.com/MikeysMolecules/lot-gate/blob/master/JUDGES.md
+* Source code: https://github.com/MikeysMolecules/lot-gate
 * Demo video: [VIDEO URL]
 
 <!--
