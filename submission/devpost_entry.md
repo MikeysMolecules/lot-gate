@@ -7,7 +7,7 @@ Deadline: Tue Dec 22, 2026, 3:00 PM ET.
 Links
 * Install link (judges): https://github.com/MikeysMolecules/lot-gate/blob/master/JUDGES.md
 * Repo: https://github.com/MikeysMolecules/lot-gate
-* Demo video: [VIDEO URL]
+* Demo video: https://youtu.be/yoJQ9MN4vHw
 
 ---
 
@@ -93,7 +93,7 @@ forge, jira, rovo, typescript, react, ui-kit, node.js, forge-kvs
 ### Try it out
 * Install Lot Gate on Jira: https://github.com/MikeysMolecules/lot-gate/blob/master/JUDGES.md
 * Source code: https://github.com/MikeysMolecules/lot-gate
-* Demo video: [VIDEO URL]
+* Demo video: https://youtu.be/yoJQ9MN4vHw
 
 <!--
 Sources (all under /workspace/isu/grants/codegeist_2026/lot-gate/)
