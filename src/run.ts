@@ -2,7 +2,7 @@ import { takeRunSlot, projectOf, type KvsLike } from "./engine/cap";
 import { makePrediction, lockPrediction, finalize, reportToAdf, failedIds, summaryLine } from "./engine/gate";
 import { appendAudit, readAudit, checkAudit } from "./engine/audit";
 import { SAMPLE_LOT_FIELDS } from "./engine/specs";
-import { loadEvidence, buildSignoff, validateLotFields, asLotFields, asSignoffs, PROPS, type JiraApi } from "./jira";
+import { loadEvidence, buildSignoff, validateLotFields, asLotFields, asSignoffs, PROPS, lotKvsKey, signoffsKvsKey, type JiraApi } from "./jira";
 import type { Evidence, Fail, LotReport } from "./engine/types";
 
 export interface Deps { store: KvsLike; jira: JiraApi; now?: () => Date; runId?: () => string; }
@@ -21,7 +21,7 @@ export async function checkAndLog(d: Deps, rawKey: unknown, source: string, acto
   const slot = await takeRunSlot(d.store, projectOf(key), nowOf(d));
   if (!slot.ok) return fail(slot.error.code, slot.error.message);
   let e: Evidence;
-  try { e = await loadEvidence(d.jira, key); }
+  try { e = await loadEvidence(d.jira, d.store, key); }
   catch { return fail("EVIDENCE_UNAVAILABLE", "Lot Gate could not read the issue, its attachments or its lot record, so the lot stays on hold."); }
   const prediction = makePrediction(e, nowOf(d));
   const runId = d.runId ? d.runId() : prediction.lockedAt + "-" + Math.random().toString(36).slice(2, 8);
@@ -52,10 +52,10 @@ export async function signOff(d: Deps, rawKey: unknown, role: unknown, accountId
   if (!key) return fail("BAD_ISSUE_KEY", "No issue in context.");
   if (typeof accountId !== "string" || !accountId) return fail("NO_USER", "Sign offs must come from a signed in Jira user.");
   let e: Evidence;
-  try { e = await loadEvidence(d.jira, key); } catch { return fail("EVIDENCE_UNAVAILABLE", "Lot Gate could not read this issue."); }
+  try { e = await loadEvidence(d.jira, d.store, key); } catch { return fail("EVIDENCE_UNAVAILABLE", "Lot Gate could not read this issue."); }
   const s = buildSignoff(e, role, accountId, nowOf(d));
   if (!s.ok) return s;
-  if (!(await d.jira.setProp(key, PROPS.signoffs, s.signoffs).catch(() => false))) return fail("WRITE_FAILED", "The sign off could not be saved.");
+  if (!(await d.store.set(signoffsKvsKey(key), s.signoffs).then(() => true, () => false))) return fail("WRITE_FAILED", "The sign off could not be saved.");
   await appendAudit(d.store, key, { at: s.signoffs[s.role].at, event: "signoff", actor: accountId, role: s.role }).catch(() => 0);
   return { ok: true, message: s.role + " sign off recorded against " + s.coaFile + "." };
 }
@@ -65,7 +65,7 @@ export async function saveLot(d: Deps, rawKey: unknown, input: unknown, actor: s
   if (!key) return fail("BAD_ISSUE_KEY", "No issue in context.");
   const v = validateLotFields(input);
   if (!v.ok) return v;
-  if (!(await d.jira.setProp(key, PROPS.lot, v.lot).catch(() => false))) return fail("WRITE_FAILED", "The lot record could not be saved.");
+  if (!(await d.store.set(lotKvsKey(key), v.lot).then(() => true, () => false))) return fail("WRITE_FAILED", "The lot record could not be saved.");
   await appendAudit(d.store, key, { at: nowOf(d).toISOString(), event: "lot-saved", actor }).catch(() => 0);
   return { ok: true, message: "Lot record saved for " + v.lot.lotNumber + "." };
 }
@@ -78,11 +78,46 @@ export const loadSampleLot = async (d: Deps, rawKey: unknown, actor: string | nu
 export async function getState(d: Deps, rawKey: unknown) {
   const key = normIssueKey(rawKey);
   if (!key) return { error: "No issue in context." };
-  const [last, lot, sig, audit] = await Promise.all([d.jira.getProp(key, PROPS.last), d.jira.getProp(key, PROPS.lot), d.jira.getProp(key, PROPS.signoffs), readAudit(d.store, key)]);
+  const [last, lot, sig, audit] = await Promise.all([d.jira.getProp(key, PROPS.last), d.store.get(lotKvsKey(key)), d.store.get(signoffsKvsKey(key)), readAudit(d.store, key)]);
   return { last: last ?? null, lot: asLotFields(lot), signoffs: asSignoffs(sig), audit };
 }
 
 export function actionSummary(r: LotReport) {
   return { verdict: r.verdict, lotNumber: r.lotNumber, productCode: r.productCode, message: summaryLine(r), prediction: r.prediction.verdict, predictionHeld: r.predictionHeld,
     failed: r.checks.filter(c => c.status === "FAIL").map(c => ({ id: c.id, title: c.title, details: c.details })), proofHash: r.proofHash, sampleData: r.sample };
+}
+
+export type IssueAccessCheck = (issueKey: string) => Promise<{ ok: boolean; status?: number }>;
+
+// LG-02: Verify caller has browse access to the target issue as the user and fail closed on missing identity or non-2xx.
+export async function verifyRovoCallerAccess(
+  rawKey: unknown,
+  accountId: unknown,
+  checkIssueAsUser: IssueAccessCheck,
+): Promise<{ ok: true; key: string; actor: string } | Fail> {
+  const key = normIssueKey(rawKey);
+  if (!key) return fail("BAD_ISSUE_KEY", "Give a Jira issue key such as LOT-12.");
+  const actor = typeof accountId === "string" ? accountId.trim() : "";
+  if (!actor) return fail("FORBIDDEN", "Not found or no access to this issue.");
+  let res: { ok: boolean; status?: number };
+  try {
+    res = await checkIssueAsUser(key);
+  } catch {
+    return fail("FORBIDDEN", "Not found or no access to this issue.");
+  }
+  if (!res || !res.ok) return fail("FORBIDDEN", "Not found or no access to this issue.");
+  return { ok: true, key, actor };
+}
+
+export async function runCheckLotAction(d: Deps, rawKey: unknown, accountId: unknown, checkIssueAsUser: IssueAccessCheck) {
+  const auth = await verifyRovoCallerAccess(rawKey, accountId, checkIssueAsUser);
+  if (!auth.ok) return { error: auth.error.code, message: auth.error.message };
+  const r = await checkAndLog(d, auth.key, "rovo", auth.actor);
+  return r.ok ? actionSummary(r.report) : { error: r.error.code, message: r.error.message };
+}
+
+export async function runGetAuditAction(d: Deps, rawKey: unknown, accountId: unknown, checkIssueAsUser: IssueAccessCheck) {
+  const auth = await verifyRovoCallerAccess(rawKey, accountId, checkIssueAsUser);
+  if (!auth.ok) return { error: auth.error.code, message: auth.error.message };
+  return { issueKey: auth.key, entries: await readAudit(d.store, auth.key, 20) };
 }

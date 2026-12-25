@@ -3,8 +3,7 @@ import api, { route } from "@forge/api";
 import { kvs } from "@forge/kvs";
 import type { KvsLike } from "./engine/cap";
 import type { JiraApi } from "./jira";
-import { readAudit } from "./engine/audit";
-import { checkAndLog, validateTransition, signOff, saveLot, loadSampleLot, getState, actionSummary, normIssueKey, type Deps } from "./run";
+import { checkAndLog, validateTransition, signOff, saveLot, loadSampleLot, getState, runCheckLotAction, runGetAuditAction, type Deps } from "./run";
 import { summaryLine } from "./engine/gate";
 
 const JSON_HEADERS = { Accept: "application/json", "Content-Type": "application/json" };
@@ -52,17 +51,19 @@ resolver.define("loadSampleLot", async (req: any) => { const r = await loadSampl
 resolver.define("signOff", async (req: any) => { const r = await signOff(deps(), keyOf(req), req?.payload?.role, actorOf(req)); return r.ok ? r : { error: r.error.message }; });
 export const handler = resolver.getDefinitions();
 
-// Rovo action: check lot release. Read only toward lot evidence; it logs a comment, an issue property and an audit entry.
-export async function checkLotAction(payload: any) {
-  const r = await checkAndLog(deps(), payload?.issueKey, "rovo", typeof payload?.context?.accountId === "string" ? payload.context.accountId : null);
-  return r.ok ? actionSummary(r.report) : { error: r.error.code, message: r.error.message };
+const checkIssueBrowseAsUser = (key: string) =>
+  api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=key`, { headers: { Accept: "application/json" } });
+
+// Rovo action: check lot release. Verifies caller browse access asUser before reading evidence or logging.
+export async function checkLotAction(payload: any, context?: any) {
+  const actor = typeof context?.accountId === "string" ? context.accountId : typeof payload?.context?.accountId === "string" ? payload.context.accountId : null;
+  return runCheckLotAction(deps(), payload?.issueKey, actor, checkIssueBrowseAsUser);
 }
 
-// Rovo action: read the audit trail.
-export async function getAuditAction(payload: any) {
-  const key = normIssueKey(payload?.issueKey);
-  if (!key) return { error: "BAD_ISSUE_KEY", message: "Give a Jira issue key such as LOT-12." };
-  return { issueKey: key, entries: await readAudit(deps().store, key, 20) };
+// Rovo action: read the audit trail. Verifies caller browse access asUser before returning audit entries.
+export async function getAuditAction(payload: any, context?: any) {
+  const actor = typeof context?.accountId === "string" ? context.accountId : typeof payload?.context?.accountId === "string" ? payload.context.accountId : null;
+  return runGetAuditAction(deps(), payload?.issueKey, actor, checkIssueBrowseAsUser);
 }
 
 // Jira workflow validator: add it to the transition into Released. It blocks the move unless the lot passes.

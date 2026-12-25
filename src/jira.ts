@@ -1,7 +1,10 @@
 import { sha256 } from "./engine/util";
+import type { KvsLike } from "./engine/cap";
 import type { Doc, Evidence, Fail, LotFields, Signoff } from "./engine/types";
 
 export const PROPS = { lot: "lot-gate-lot", signoffs: "lot-gate-signoffs", last: "lot-gate-last-run" };
+export const lotKvsKey = (issueKey: string) => "lot:" + issueKey;
+export const signoffsKvsKey = (issueKey: string) => "signoffs:" + issueKey;
 export const ROLES = ["QA", "PRODUCTION"];
 export const MAX_ATTACHMENT_BYTES = 256 * 1024;
 
@@ -42,13 +45,14 @@ export function asSignoffs(v: unknown): Record<string, Signoff> {
   return out;
 }
 
-export async function loadEvidence(j: JiraApi, issueKey: string): Promise<Evidence> {
+// LG-01: Lot records and sign-offs live in app-writable Forge KVS only, never editable Jira issue properties.
+export async function loadEvidence(j: JiraApi, store: KvsLike, issueKey: string): Promise<Evidence> {
   const atts = await j.attachments(issueKey);
   const [coaDocs, labelDocs, lot, sig] = await Promise.all([
     Promise.all(atts.filter(a => isCoaFile(a.filename)).slice(0, 5).map(a => readDoc(j, a))),
     Promise.all(atts.filter(a => isLabelFile(a.filename)).slice(0, 5).map(a => readDoc(j, a))),
-    j.getProp(issueKey, PROPS.lot),
-    j.getProp(issueKey, PROPS.signoffs),
+    store.get(lotKvsKey(issueKey)),
+    store.get(signoffsKvsKey(issueKey)),
   ]);
   return { issueKey, lot: asLotFields(lot), coaDocs, labelDocs, signoffs: asSignoffs(sig) };
 }
